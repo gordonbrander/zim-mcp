@@ -1,7 +1,7 @@
 # 10th Africa Movie Academy Awards
 
 id: `wikipedia_en_nollywood_maxi/10th_Africa_Movie_Academy_Awards` · archive: wikipedia_en_nollywood_maxi · page 1 of 6
-sections: Winners and nominees | Awards | Special awards | Ceremony information | Renamed and discontinued categories | People's Choice Awards | See also | References
+sections: Winners and nominees | Awards | Special awards | Multiple nominations | Ceremony information | Renamed and discontinued categories | People's Choice Awards | See also | References
 
 **10th Africa Movie Academy Awards**
 

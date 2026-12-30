@@ -259,24 +259,53 @@ pub fn paginate(md: &str, size: usize) -> Vec<String> {
     pages
 }
 
-/// Section headings (`##`…) in order: the article's outline.
+/// Section headings (`##`…`######`) in order: the article's outline. Levels
+/// match what [`section`] can slice — h2 and deeper; h1 is the article title.
 pub fn outline(md: &str) -> Vec<String> {
     md.lines()
-        .filter(|l| l.starts_with("## ") || l.starts_with("### "))
+        .filter(|l| {
+            let level = l.chars().take_while(|c| *c == '#').count();
+            (2..=6).contains(&level) && l.chars().nth(level) == Some(' ')
+        })
         .map(|l| l.trim_start_matches('#').trim().to_string())
         .collect()
 }
 
+/// Strip Markdown backslash escapes for comparison: `worker\_processes` →
+/// `worker_processes`. The HTML→Markdown writer escapes literal
+/// underscores, but callers naturally pass the plain heading text.
+fn unescape_md(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    let mut it = s.chars();
+    while let Some(c) = it.next() {
+        if c == '\\' {
+            // CommonMark: a backslash before ASCII punctuation escapes it;
+            // anywhere else the backslash stays literal.
+            match it.next() {
+                Some(n) if n.is_ascii_punctuation() => out.push(n),
+                Some(n) => {
+                    out.push(c);
+                    out.push(n);
+                }
+                None => out.push(c),
+            }
+        } else {
+            out.push(c);
+        }
+    }
+    out
+}
+
 /// The Markdown of one section (heading through to the next heading of the
-/// same or higher level), matched case-insensitively.
+/// same or higher level), matched case-insensitively and ignoring Markdown
+/// backslash escapes on either side.
 pub fn section(md: &str, name: &str) -> Option<String> {
     let lines: Vec<&str> = md.lines().collect();
     let level = |l: &str| l.chars().take_while(|c| *c == '#').count();
     let start = lines.iter().position(|l| {
         level(l) >= 2
-            && l.trim_start_matches('#')
-                .trim()
-                .eq_ignore_ascii_case(name.trim())
+            && unescape_md(l.trim_start_matches('#').trim())
+                .eq_ignore_ascii_case(&unescape_md(name.trim()))
     })?;
     let lvl = level(lines[start]);
     let end = lines[start + 1..]
@@ -377,5 +406,21 @@ mod tests {
         assert_eq!(strip_tags("a <b>b</b>"), "a b");
         assert_eq!(truncate("héllo world", 5), "héllo…");
         assert_eq!(percent_decode("a%20b%zz"), "a b%zz");
+    }
+
+    #[test]
+    fn outline_includes_h4_and_skips_h1() {
+        let md = "# Title\n\n## One\n\n### Two\n\n#### Three\n\n###### Six\n\nbody #### four";
+        assert_eq!(outline(md), vec!["One", "Two", "Three", "Six"]);
+    }
+
+    #[test]
+    fn section_matches_escaped_heading_text() {
+        let md = "## Intro\n\ntext\n\n#### worker\\_processes 1;\n\nbody\n";
+        assert!(section(md, "worker_processes 1;").is_some());
+        assert!(section(md, "worker\\_processes 1;").is_some());
+        assert!(section(md, "WORKER_PROCESSES 1;").is_some());
+        assert!(section(md, "nope").is_none());
+        assert_eq!(unescape_md("a\\*b\\\\c\\xd"), "a*b\\c\\xd");
     }
 }
